@@ -139,7 +139,7 @@
           <div class="field"><label for="stateSel">Estado inicial</label><select id="stateSel"><option value="production">Produção</option><option value="quote">Orçamento</option></select></div>
           <label class="client-mat-opt" for="clientMatChk" style="grid-column:1/-1; margin:0 0 10px;"><input type="checkbox" id="clientMatChk"><span>Material fornecido pelo cliente<small>Não entra no preço — vale para todas as encomendas desta lista.</small></span></label>
         </div>
-        <p class="save-hint" style="margin:0;">Uma encomenda por desenho, com o nome do ficheiro como nome da peça e o DXF já limpo. Preço calculado como na Encomenda Chapa (converter desenho do cliente, 2 min de desenho, setup das Definições — pode alterar depois na encomenda).</p>
+        <p class="save-hint" style="margin:0;">Uma encomenda por desenho, com o nome do ficheiro como nome da peça e o DXF já limpo. Preço calculado como na Encomenda Chapa, com o setup das Definições. Desenho (coluna na lista): vazio = desenho do cliente, sem custo; com minutos = desenho de raiz. Pode alterar depois na encomenda.</p>
         <div class="ld-actions">
           <button class="ghost-btn accent" id="createBtn" type="button" disabled>Criar encomendas</button>
           <button class="ghost-btn" id="saveAllBtn" type="button" disabled>Guardar DXF limpos…</button>
@@ -160,7 +160,7 @@
       <div class="mat-table-wrap">
         <table class="mat-table ld-table">
           <thead><tr>
-            <th>Desenho</th><th>Nome da peça</th><th>Texto lido</th><th>Material (desenho)</th><th>Material na app</th><th style="width:80px;">Espessura (mm)</th><th style="width:70px;">Quantidade</th><th style="width:90px;">Comprimento (mm)</th><th>Medidas da peça</th><th>Preço</th><th></th>
+            <th>Desenho</th><th>Nome da peça</th><th>Texto lido</th><th>Material (desenho)</th><th>Material na app</th><th style="width:80px;">Espessura (mm)</th><th style="width:70px;">Quantidade</th><th style="width:90px;">Comprimento (mm)</th><th>Medidas da peça</th><th style="width:80px;">Desenho (min)</th><th>Preço</th><th></th>
           </tr></thead>
           <tbody id="rows"></tbody>
         </table>
@@ -899,20 +899,21 @@
 
   /* ---------------------------------------------------------------- */
   /* PREÇO — o mesmo cálculo da Encomenda Chapa (LC.computeSheetCost),  */
-  /* com "Converter desenho do cliente" e o setup por omissão.         */
+  /* com o desenho de cada linha e o setup por omissão.               */
   /* ---------------------------------------------------------------- */
   const app = { machine: Object.assign({}, window.LC.DEFAULT_MACHINE), remote:{ configured:false }, orders:[], localFolder:{ ready:false, handle:null } };
 
-  // Todas as encomendas importadas: "Converter desenho do cliente" com 2 min de desenho (o
-  // ficheiro do cliente foi limpo aqui) e o setup por omissão das Definições.
-  const IMPORT_DESIGN_MIN = 2;
+  // Desenho de cada linha (coluna "Desenho (min)"): vazio ou 0 = desenho do cliente, sem custo;
+  // com minutos = desenho de raiz com esses minutos. Setup: o por omissão das Definições.
+  function designMinOf(it){ const v = parseFloat(String(it.designMin||'').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : 0; }
 
   function qtyOf(it){ const q = parseInt(it.info.quantidade,10); return q>=1 ? q : null; }
   function costInputs(it){
+    const designMin = designMinOf(it);
     return {
       geo: it.geo, material: findAppMaterial(it), qty: qtyOf(it), machine: app.machine,
       isBatch: false, realTimeMin: null,
-      drawingType: 'client_convert', designTimeMin: IMPORT_DESIGN_MIN, setupTimeMin: app.machine.defaultSetupMin ?? 5,
+      drawingType: designMin > 0 ? 'from_scratch' : 'client_direct', designTimeMin: designMin, setupTimeMin: app.machine.defaultSetupMin ?? 5,
       adjustmentValue: 0, adjustmentReason: '',
       clientMaterial: $('clientMatChk').checked,
     };
@@ -940,7 +941,8 @@
     if(probs.length) return '<div class="ld-sub bad">' + probs.map(escapeHtml).join('<br>') + '</div>';
     const r = costFor(it);
     if(!r) return '';
-    return '<span class="ld-dims">' + fmtEUR(r.totalCost) + '</span><div class="ld-sub">' + fmtEUR(r.avgPerPiece) + '/peça · ' + it.geo.pierces + ' perf.</div>';
+    return '<span class="ld-dims">' + fmtEUR(r.totalCost) + '</span><div class="ld-sub">' + fmtEUR(r.avgPerPiece) + '/peça · ' + it.geo.pierces + ' perf.</div>' +
+      '<div class="ld-sub">' + (r.designTimeMin > 0 ? 'desenho de raiz · +' + fmtEUR(r.designCost) : 'desenho do cliente') + '</div>';
   }
 
   function comprimentoHint(it){
@@ -987,6 +989,8 @@
         '<td>' + inp('quantidade') + '</td>' +
         '<td>' + inp('comprimento') + comprimentoHint(it) + '</td>' +
         '<td>' + (dims ? '<span class="ld-dims">' + fmtMm(dims.w) + ' × ' + fmtMm(dims.h) + ' mm</span>' : '') + '</td>' +
+        // Tempo de desenho deste desenho: vazio/0 = desenho do cliente; com minutos = desenho de raiz.
+        '<td><input type="text" inputmode="decimal" data-id="' + it.id + '" data-f="designMin" value="' + escapeHtml(it.designMin||'') + '" placeholder="0"' + dis + ' style="width:70px" aria-label="Tempo de desenho, minutos"></td>' +
         '<td>' + priceCell(it) + '</td>' +
         '<td><div class="ld-row-btns">' +
           '<button class="ghost-btn sm" type="button" data-dl="' + it.id + '"' + (it.status!=='ok' ? ' disabled' : '') + '>Descarregar</button>' +
@@ -1002,7 +1006,7 @@
     const it = items.find(i=>i.id===+el.dataset.id);
     if(!it) return;
     const f = el.dataset.f;
-    if(f==='pieceName' || f==='appMaterial') it[f] = el.value;
+    if(f==='pieceName' || f==='appMaterial' || f==='designMin') it[f] = el.value;
     else it.info[f] = el.value;
     if(f==='material'){ const m = mapMaterial(el.value); if(m) it.appMaterial = m; }
     if(el.dataset.f==='quantidade'){
@@ -1030,7 +1034,7 @@
   zoomOverlay.addEventListener('click', ev=>{ if(!zoomBox.contains(ev.target)) closeZoom(); });
   document.addEventListener('keydown', ev=>{ if(ev.key==='Escape') closeZoom(); });
 
-  rowsEl.addEventListener('change', ev=>{ if(['comprimento','material','espessura','appMaterial','quantidade','pieceName'].includes(ev.target.dataset.f)) render(); });
+  rowsEl.addEventListener('change', ev=>{ if(['comprimento','material','espessura','appMaterial','quantidade','pieceName','designMin'].includes(ev.target.dataset.f)) render(); });
   rowsEl.addEventListener('click', ev=>{
     const dl = ev.target.closest('[data-dl]'), rm = ev.target.closest('[data-rm]'), zoom = ev.target.closest('[data-zoom]');
     if(zoom){ const it = items.find(i=>i.id===+zoom.dataset.zoom); if(it && it.an) openZoom(it); return; }
@@ -1044,7 +1048,7 @@
     const files = Array.from(fileList).filter(f=>/\.dxf$/i.test(f.name));
     if(!files.length){ showAlert('Escolha ficheiros .dxf.'); return; }
     files.forEach(f=>{
-      const it = { id: nextId++, name: f.name, pieceName: f.name.replace(/\.dxf$/i,''), appMaterial:'', status:'busy', progress:'Em fila…', info:{material:'',espessura:'',quantidade:'',comprimento:''}, rawText:'', ocrImg:'' };
+      const it = { id: nextId++, name: f.name, pieceName: f.name.replace(/\.dxf$/i,''), appMaterial:'', designMin:'', status:'busy', progress:'Em fila…', info:{material:'',espessura:'',quantidade:'',comprimento:''}, rawText:'', ocrImg:'' };
       items.push(it);
       queue = queue.then(()=>processFile(it, f));
     });
