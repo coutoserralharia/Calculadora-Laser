@@ -67,6 +67,22 @@
   .st-share b{display:block; height:100%; background:var(--readout);}
   .st-tag{font-size:11px; color:var(--text-dim); border:1px solid var(--border); border-radius:999px; padding:1px 7px; margin-left:6px; white-space:nowrap;}
   .st-note{font-size:12px; color:var(--text-dim); margin:12px 0 0;}
+  /* Faturado − material = fica */
+  .st-flow{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr); gap:10px; align-items:stretch; margin-bottom:16px;}
+  .st-flow .st-kpi{margin:0;}
+  .st-op{align-self:center; font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:700; color:var(--text-dim);}
+  .st-kpi.plain .v{color:var(--text);}
+  .st-kpi.res{border-color:var(--readout);}
+  .st-subt{font-size:13px; font-weight:600; margin:0 0 8px;}
+  .st-split{display:flex; height:22px; border-radius:6px; overflow:hidden; background:var(--panel-2);}
+  .st-split span{display:block; height:100%;}
+  .st-split span+span{border-left:2px solid var(--panel);}
+  .st-legend b{font-family:'JetBrains Mono',monospace; font-weight:500; color:var(--text); margin-left:4px;}
+  .st-c4{background:#a78bfa;} .st-c5{background:var(--text-dim);} .st-cm{background:var(--border);}
+  .st-chart.stack .st-col{flex-direction:column; justify-content:flex-end; align-items:center; gap:0;}
+  .st-chart.stack .st-seg{display:block; width:70%; flex:0 0 auto;}
+  .st-chart.stack .st-seg:first-of-type{border-radius:4px 4px 0 0;}
+  @media (max-width:600px){ .st-flow{grid-template-columns:1fr;} .st-op{justify-self:center; line-height:1;} }
   .st-empty{font-size:13px; color:var(--text-muted); margin:0;}
   @media (max-width:600px){
     .st-chart{gap:3px; height:160px;} .st-months{gap:3px; font-size:10px;}
@@ -129,6 +145,19 @@
       <div class="st-chart" id="billChart" aria-label="Faturação por mês"></div>
       <div class="st-months" id="billMonths"></div>
       <div class="st-legend"><span><i style="background:var(--readout)"></i>Faturado no mês</span><span><i style="background:var(--border)"></i>Mesmo mês do ano anterior</span></div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title"><span class="dot"></span>Faturado menos o material <small>sem IVA · só concluídas</small></h2>
+      <div class="st-flow" id="matFlow"></div>
+      <p class="st-subt" id="splitTitle"></p>
+      <div class="st-split" id="matSplit"></div>
+      <div class="st-legend" id="splitLegend"></div>
+      <p class="st-subt" style="margin-top:18px;">Por mês</p>
+      <div class="st-chart stack" id="netChart" aria-label="Material e o que fica, por mês"></div>
+      <div class="st-months" id="netMonths"></div>
+      <div class="st-legend"><span><i class="st-cm"></i>Material (preço de compra)</span><span><i class="st-c1"></i>Fica</span></div>
+      <p class="st-note" id="netNote"></p>
     </div>
 
     <div class="st-grid2">
@@ -244,6 +273,50 @@
     }).join('');
     $('billMonths').innerHTML = vals.map(x=>'<span>' + MN[x.d.getMonth()] + '</span>').join('');
 
+    /* ---- Faturado menos o material ----
+       Material ao preço de compra (antes da margem) = custo real − corte − desenho − setup — a mesma
+       conta do relatório do Histórico. O que fica = corte + setup + desenho + margem do material + ajuste. */
+    let fat = 0, mat = 0, pCut = 0, pSetup = 0, pDesign = 0, pMargin = 0, pAdj = 0, noCost = 0;
+    const netM = new Map(R.months.map(d=>[monthKey(d), { d, mat:0, fica:0 }]));
+    cur.forEach(o=>{
+      const cs = o.costSnapshot || {};
+      if(!isFinite(cs.realCost) || !isFinite(cs.totalCost)){ noCost++; return; }
+      const corte = cs.corteCost||0, desenho = cs.designCost||0, setup = cs.setupCost||0, ajuste = cs.adjustmentValue||0;
+      const m = Math.max(0, cs.realCost - corte - desenho - setup);
+      fat += cs.totalCost; mat += m;
+      pCut += corte; pSetup += setup; pDesign += desenho; pAdj += ajuste;
+      pMargin += (isFinite(cs.marginValue) ? cs.marginValue : cs.totalCost - cs.realCost) - ajuste;
+      const g = netM.get(monthKey(new Date(billedAt(o))));
+      if(g){ g.mat += m; g.fica += cs.totalCost - m; }
+    });
+    const fica = fat - mat;
+    const pct = v => fat > 0 ? fmtNum(v/fat*100, 1) + '% do faturado' : '—';
+    $('matFlow').innerHTML = fat > 0
+      ? '<div class="st-kpi plain"><p class="l">Faturado</p><p class="v">' + eur0(fat) + '</p><p class="d">' + (cur.length - noCost) + ' encomendas</p></div>' +
+        '<span class="st-op" aria-hidden="true">−</span>' +
+        '<div class="st-kpi plain"><p class="l">Material (preço de compra)</p><p class="v">' + eur0(mat) + '</p><p class="d">antes da margem do material · ' + pct(mat) + '</p></div>' +
+        '<span class="st-op" aria-hidden="true">=</span>' +
+        '<div class="st-kpi res"><p class="l">Fica</p><p class="v">' + eur0(fica) + '</p><p class="d">' + pct(fica) + '</p></div>'
+      : '<p class="st-empty">Ainda não há encomendas concluídas neste período.</p>';
+    const parts = [['Corte', pCut, 'st-c1'], ['Setup', pSetup, 'st-c2'], ['Desenho', pDesign, 'st-c3'], ['Margem do material', pMargin, 'st-c4'], ['Ajustes comerciais', pAdj, 'st-c5']];
+    const posSum = parts.reduce((s,p)=>s + Math.max(0, p[1]), 0);
+    $('splitTitle').textContent = fat > 0 ? 'De onde vêm os ' + eur0(fica) + ' que ficam' : '';
+    $('matSplit').style.display = fat > 0 ? '' : 'none';
+    $('matSplit').innerHTML = posSum > 0 ? parts.filter(p=>p[1] > 0).map(p=>'<span class="' + p[2] + '" style="width:' + (p[1]/posSum*100) + '%" title="' + p[0] + ': ' + eur0(p[1]) + '"></span>').join('') : '';
+    // Ajuste negativo (desconto) não tem fatia na barra — aparece só na legenda, com o sinal.
+    $('splitLegend').innerHTML = fat > 0 ? parts.filter(p=>Math.abs(p[1]) >= 0.5).map(p=>'<span><i class="' + p[2] + '"></i>' + p[0] + '<b>' + (p[1] < 0 ? '−' + eur0(-p[1]) : eur0(p[1])) + '</b></span>').join('') : '';
+    const netRows = Array.from(netM.values());
+    const nMax = Math.max(1, ...netRows.map(r=>r.mat + r.fica));
+    $('netChart').innerHTML = netRows.map(r=>{
+      const label = MN[r.d.getMonth()] + ' ' + r.d.getFullYear();
+      return '<div class="st-col" tabindex="0" aria-label="' + label + ': material ' + eur0(r.mat) + ', fica ' + eur0(r.fica) + '">' +
+        '<span class="st-seg st-c1" style="height:' + (Math.max(0, r.fica)/nMax*100) + '%"></span><span class="st-seg st-cm" style="height:' + (r.mat/nMax*100) + '%"></span>' +
+        '<div class="st-tip"><b>' + label + '</b> · faturado ' + eur0(r.mat + r.fica) + '<br><span style="color:var(--text-dim)">material ' + eur0(r.mat) + ' · fica ' + eur0(r.fica) + '</span></div></div>';
+    }).join('');
+    $('netMonths').innerHTML = netRows.map(r=>'<span>' + MN[r.d.getMonth()] + '</span>').join('');
+    $('netNote').textContent = 'Material ao preço de compra, antes da margem (o que foi pago ao fornecedor); material fornecido pelo cliente conta €0.' +
+      (noCost ? ' ' + noCost + (noCost===1 ? ' encomenda ficou de fora por não ter' : ' encomendas ficaram de fora por não terem') + ' o custo gravado.' : '');
+
     /* ---- Clientes ---- */
     const firstOrder = new Map(), lastOrder = new Map();
     state.orders.filter(o=>o.orderState !== 'cancelled').forEach(o=>{
@@ -302,7 +375,7 @@
       '<span class="val">' + (m.approx ? '≈ ' : '') + fmtNum(m.kg, m.kg < 100 ? 1 : 0) + ' kg' + (m.metres != null ? ' <small>· ' + fmtNum(m.metres, 1) + ' m</small>' : '') + '</span></div>').join('')
       : '<p class="st-empty">Sem material registado neste período.</p>';
     $('matNote').textContent = 'Chapa: peso da chapa ocupada (como no orçamento). Tubo: metros cortados e peso estimado pela secção do perfil (≈).' +
-      (noWeight ? ' ' + noWeight + (noWeight===1 ? ' encomenda ficou' : ' encomendas ficaram') + ' de fora por não terem o peso gravado (antigas, ou tubo sem espessura na tabela).' : '');
+      (noWeight ? ' ' + noWeight + (noWeight===1 ? ' encomenda ficou de fora por não ter' : ' encomendas ficaram de fora por não terem') + ' o peso gravado (antigas, ou tubo sem espessura na tabela).' : '');
 
     /* ---- Tempo de máquina ---- */
     const hm = new Map(R.months.map(d=>[monthKey(d), { d, cut:0, setup:0, design:0 }]));

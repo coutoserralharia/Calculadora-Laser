@@ -1,4 +1,4 @@
-const CACHE_NAME = 'laser-calc-v25';
+const CACHE_NAME = 'laser-calc-v26';
 const CORE_ASSETS = [
   './',
   './index.html',
