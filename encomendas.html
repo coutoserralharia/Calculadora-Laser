@@ -33,6 +33,7 @@
       <a href="orcamentos.html">Orçamentos</a>
       <a href="producao.html">Produção</a>
       <a href="encomendas.html" class="active">Histórico</a>
+      <a href="estatisticas.html">Estatísticas</a>
       <a href="definicoes.html">Definições</a>
       <button class="nav-theme-toggle" id="themeToggleBtn" type="button" title="Alternar modo claro/escuro">
         <svg class="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M13.5 9.5A6 6 0 016.5 2.5a6 6 0 106.999 7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
@@ -377,36 +378,6 @@
     renderOrdersList();
   });
 
-  // Peso de material de uma encomenda (kg), para o resumo. Chapa: o peso gravado no orçamento
-  // (chapa ocupada + margem, ou área líquida, conforme as Definições). Tubo: não é gravado —
-  // estima-se pela secção do perfil × metros cortados (approx:true). null = não dá para saber.
-  const TUBE_DENSITY = { preto:7.85, galvanizado:7.85, inox:7.93, aluminio:2.70, 'alumínio':2.70 }; // g/cm³
-  function tubeKgPerM(o, profiles){
-    const t = o.tubeInputs || {}, ms = o.materialSnapshot || {};
-    const p = t.custom || profiles.find(x=>x.id === (t.profileId || o.materialId)) || null;
-    if(!p || !(p.t > 0) || !(p.w > 0)) return null;
-    const w = p.w, h = p.h || p.w, e = p.t;
-    const shape = ms.shape || t.shape || p.shape;
-    let areaMm2;
-    if(shape === 'redondo') areaMm2 = Math.PI/4 * (w*w - Math.max(0, w-2*e)**2);
-    else if(shape === 'cantoneira') areaMm2 = e * (w + h - e);
-    else if(shape === 'perfilu') areaMm2 = e * (w + 2*h - 2*e);
-    else areaMm2 = w*h - Math.max(0, w-2*e) * Math.max(0, h-2*e); // quadrado / retangular
-    const dens = TUBE_DENSITY[ms.material || t.material || p.material] || 7.85;
-    return areaMm2 * dens / 1000; // mm² × g/cm³ → kg/m
-  }
-  function orderWeight(o, profiles){
-    const cs = o.costSnapshot || {};
-    if(o.pieceType === 'tube'){
-      const kgm = tubeKgPerM(o, profiles);
-      const t = o.tubeInputs || {};
-      const metres = isFinite(cs.lengthTotalM) ? cs.lengthTotalM : (t.lengthMm ? t.lengthMm * (o.quantity||1) / 1000 : null);
-      return (kgm != null && metres != null) ? { kg: kgm * metres, approx:true, metres } : null;
-    }
-    if(isFinite(cs.weightTotal) && cs.weightTotal > 0) return { kg: cs.weightTotal, approx:false };
-    if(isFinite(cs.weightPerPiece) && cs.weightPerPiece > 0) return { kg: cs.weightPerPiece * (o.quantity||1), approx:false };
-    return null;
-  }
 
   $('groupPdfBtn').addEventListener('click', async ()=>{
     const chosen = state.orders
@@ -415,20 +386,12 @@
     if(!chosen.length) return;
     let tubeProfiles = [];
     try{ tubeProfiles = await window.LC.loadTubeProfiles(); }catch(e){}
-    const weights = new Map(chosen.map(o=>[o.id, orderWeight(o, tubeProfiles)]));
+    const weights = new Map(chosen.map(o=>[o.id, window.LC.orderWeight(o, tubeProfiles)]));
     const fmtKg = w => (w.approx ? '≈ ' : '') + fmtNum(w.kg, 2) + ' kg';
-    // Tempo de corte: o real, se já foi registado; senão o estimado (chapa), marcado com *.
-    const cutTime = o => {
-      const cs = o.costSnapshot || {};
-      if(cs.isFinal && isFinite(cs.cuttingTimeMin)) return { min: cs.cuttingTimeMin, real:true };
-      if(o.pieceType === 'tube') return null;
-      const est = isFinite(cs.estimadoCuttingTimeMin) && cs.estimadoCuttingTimeMin > 0 ? cs.estimadoCuttingTimeMin : cs.cuttingTimeMin;
-      return isFinite(est) && est > 0 ? { min: est, real:false } : null;
-    };
+    // Peso e tempos: as mesmas contas das Estatísticas (shared.js). O corte sem tempo real é o estimado (*).
+    const cutTime = window.LC.orderCutTime, setupTime = window.LC.orderSetupTime;
     const fmtMin = t => fmtNum(t.min, 1) + ' min' + (t.real ? '' : ' *');
     const fmtHours = m => { const r = Math.round(m), h = Math.floor(r/60); return h ? ' (' + h + ' h ' + String(r%60).padStart(2,'0') + ')' : ''; };
-    // Tempo de setup gravado na encomenda (já com as correções do "Tempo do grupo" / fecho do tubo).
-    const setupTime = o => { const si = (o.costSnapshot || {}).setupInputs; return si && isFinite(si.setupTimeMin) && si.setupTimeMin > 0 ? si.setupTimeMin : null; };
     const fmtSetup = m => fmtNum(m, Number.isInteger(m) ? 0 : 1) + ' min';
 
     const STATE_LABEL = { quote:'Orçamentado', production:'Em produção', done:'Concluído', cancelled:'Cancelada' };

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'laser-calc-v24';
+const CACHE_NAME = 'laser-calc-v25';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
   './importar-dxf.html',
   './dashboard.html',
   './encomendas.html',
+  './estatisticas.html',
   './definicoes.html',
   './shared.js',
   './shared.css',

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Estatísticas — Custo de Corte Laser</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111417">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Custo Laser">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<script>document.documentElement.setAttribute('data-theme', localStorage.getItem('laser_theme')||'dark');</script>
+<style>
+  .layout-single{max-width:1400px; margin:0 auto;}
+  .page-sub{margin:4px 0 0; font-size:13px; color:var(--text-muted);}
+  .st-period{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 16px;}
+  .st-period button{font:inherit; font-size:13px; min-height:38px; padding:6px 14px; border-radius:999px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer;}
+  .st-period button[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff;}
+  :root[data-theme="light"] .st-period button[aria-pressed="true"]{color:#1a0d06;}
+  .st-period button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .card-title small{margin-left:auto; font-family:Inter,sans-serif; font-size:12px; font-weight:400; color:var(--text-dim);}
+  .st-kpis{display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:14px;}
+  .st-kpi{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:10px; padding:12px 14px;}
+  .st-kpi p{margin:0;}
+  .st-kpi .l{font-size:12px; color:var(--text-muted);}
+  .st-kpi .v{font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:700; color:var(--readout); margin-top:2px; font-variant-numeric:tabular-nums;}
+  .st-kpi .d{font-size:11.5px; color:var(--text-dim); margin-top:2px;}
+  .st-up{color:#1ea672;} .st-down{color:var(--danger);}
+  .st-grid2{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap:16px; align-items:start;}
+  .st-grid2 > .card{margin-bottom:0;}
+  /* Faturação por mês: barra do mês e, atrás, a do mesmo mês do ano anterior. */
+  .st-chart{display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:6px; align-items:end; height:200px; padding-top:8px; border-bottom:1px solid var(--border);}
+  .st-col{position:relative; display:flex; align-items:flex-end; justify-content:center; gap:2px; height:100%; border-radius:4px;}
+  .st-bar{width:42%; border-radius:4px 4px 0 0; min-height:2px;}
+  .st-bar.cur{background:var(--readout);} .st-bar.prev{background:var(--border);}
+  .st-col:hover .st-bar.cur, .st-col:focus .st-bar.cur{filter:brightness(1.15);}
+  .st-col:focus{outline:2px solid var(--accent); outline-offset:2px;}
+  .st-months{display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:6px; font-size:11px; color:var(--text-dim); text-align:center; margin-top:4px;}
+  .st-tip{position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:6px 9px; font-size:12px; white-space:nowrap; box-shadow:0 6px 20px rgba(0,0,0,.3); display:none; z-index:3; pointer-events:none;}
+  .st-col:hover .st-tip, .st-col:focus .st-tip{display:block;}
+  .st-col:nth-child(-n+2) .st-tip{left:0; transform:none;} .st-col:nth-last-child(-n+2) .st-tip{left:auto; right:0; transform:none;}
+  .st-legend{display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); margin-top:10px;}
+  .st-legend i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px;}
+  /* Barras horizontais (material e horas por mês). */
+  .st-hbars{display:grid; gap:9px;}
+  .st-hrow{display:grid; grid-template-columns:minmax(0,10em) minmax(0,1fr) auto; gap:10px; align-items:center; font-size:13px;}
+  .st-hrow .name{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .st-track{height:14px; background:var(--panel-2); border-radius:4px; overflow:hidden;}
+  .st-fill{display:block; height:100%; background:var(--readout); border-radius:0 4px 4px 0;}
+  .st-stack{display:flex; height:100%;}
+  .st-stack span{display:block; height:100%;}
+  .st-stack span+span{border-left:2px solid var(--panel);}
+  .st-c1{background:var(--readout);} .st-c2{background:var(--accent);} .st-c3{background:#f0b429;}
+  .st-hrow .val{font-family:'JetBrains Mono',monospace; font-size:12.5px; white-space:nowrap; font-variant-numeric:tabular-nums;}
+  .st-hrow .val small{color:var(--text-dim); font-size:11.5px;}
+  .st-table{width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;}
+  .st-table th{text-align:left; font-size:11.5px; color:var(--text-dim); font-weight:500; padding:7px 8px; border-bottom:1px solid var(--border); white-space:nowrap;}
+  .st-table td{padding:8px; border-bottom:1px solid var(--border-soft);}
+  .st-table .num{text-align:right; white-space:nowrap;}
+  .st-share{display:inline-block; width:56px; height:6px; background:var(--panel-2); border-radius:3px; margin-left:8px; vertical-align:middle; overflow:hidden;}
+  .st-share b{display:block; height:100%; background:var(--readout);}
+  .st-tag{font-size:11px; color:var(--text-dim); border:1px solid var(--border); border-radius:999px; padding:1px 7px; margin-left:6px; white-space:nowrap;}
+  .st-note{font-size:12px; color:var(--text-dim); margin:12px 0 0;}
+  .st-empty{font-size:13px; color:var(--text-muted); margin:0;}
+  @media (max-width:600px){
+    .st-chart{gap:3px; height:160px;} .st-months{gap:3px; font-size:10px;}
+    .st-hrow{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;}
+    .st-hide-sm{display:none;}
+  }
+</style>
+</head>
+<body>
+<a href="#main" class="skip-link">Saltar para o conteúdo</a>
+<div class="wrap">
+
+    <nav class="pagenav">
+      <div class="nav-brand"><img src="logo-mark.svg" alt="" class="nav-logo"><span class="nav-name">JGPVC<em>LASER</em></span></div>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="index.html">Encomenda Chapa</a>
+      <a href="tubo.html">Encomenda Tubo</a>
+      <a href="importar-dxf.html">Importar DXF</a>
+      <a href="orcamentos.html">Orçamentos</a>
+      <a href="producao.html">Produção</a>
+      <a href="encomendas.html">Histórico</a>
+      <a href="estatisticas.html" class="active">Estatísticas</a>
+      <a href="definicoes.html">Definições</a>
+      <button class="nav-theme-toggle" id="themeToggleBtn" type="button" title="Alternar modo claro/escuro">
+        <svg class="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M13.5 9.5A6 6 0 016.5 2.5a6 6 0 106.999 7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        <svg class="icon-sun" width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M8 1v1.6M8 13.4V15M15 8h-1.6M2.6 8H1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1M12.7 12.7l-1.1-1.1M4.4 4.4L3.3 3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        <span id="themeToggleLabel">Modo claro</span>
+      </button>
+    </nav>
+
+  <header class="top">
+    <div class="top-row">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+          <rect x="1" y="1" width="32" height="32" rx="8" stroke="#2b3138" stroke-width="1.2"/>
+          <line x1="6" y1="17" x2="22" y2="17" stroke="#ff5a2e" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="25" cy="17" r="3.4" fill="#3fe8d4"/>
+          <path d="M4 24L30 24" stroke="#3a4149" stroke-width="1" stroke-dasharray="1 3"/>
+        </svg>
+        <div class="brand-text">
+          <p class="eyebrow">Corte Laser // Estatísticas</p>
+          <h1>Estatísticas</h1>
+          <p class="page-sub">Faturação, clientes, material e tempo de máquina. <span class="conn-badge" id="connBadge"></span></p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout-single" id="main">
+
+    <div class="st-period" role="group" aria-label="Período">
+      <button type="button" data-p="12m" aria-pressed="true">Últimos 12 meses</button>
+      <button type="button" data-p="ano" aria-pressed="false">Este ano</button>
+      <button type="button" data-p="anterior" aria-pressed="false">Ano passado</button>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title"><span class="dot"></span>Faturação e margem <small>sem IVA · só concluídas</small></h2>
+      <div class="st-kpis" id="billKpis"><p class="st-empty">A carregar…</p></div>
+      <div class="st-chart" id="billChart" aria-label="Faturação por mês"></div>
+      <div class="st-months" id="billMonths"></div>
+      <div class="st-legend"><span><i style="background:var(--readout)"></i>Faturado no mês</span><span><i style="background:var(--border)"></i>Mesmo mês do ano anterior</span></div>
+    </div>
+
+    <div class="st-grid2">
+      <div class="card">
+        <h2 class="card-title"><span class="dot"></span>Clientes <small id="cliSub"></small></h2>
+        <div class="st-kpis" id="cliKpis"></div>
+        <div style="overflow-x:auto;"><table class="st-table">
+          <thead><tr><th>Cliente</th><th class="num">Encomendas</th><th class="num">Faturado</th><th class="num st-hide-sm">Último pedido</th></tr></thead>
+          <tbody id="cliRows"></tbody>
+        </table></div>
+        <p class="st-note">Os 8 que mais faturaram no período. "Novo" = a primeira encomenda do cliente é deste período.</p>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title"><span class="dot"></span>Material gasto <small id="matSub"></small></h2>
+        <div class="st-hbars" id="matBars"></div>
+        <p class="st-note" id="matNote"></p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h2 class="card-title"><span class="dot"></span>Tempo de máquina <small>horas por mês</small></h2>
+      <div class="st-kpis" id="macKpis"></div>
+      <div class="st-hbars" id="hoursBars"></div>
+      <div class="st-legend"><span><i class="st-c1"></i>Corte</span><span><i class="st-c2"></i>Setup</span><span><i class="st-c3"></i>Desenho</span></div>
+      <p class="st-note" id="macNote"></p>
+    </div>
+
+  </main>
+
+  <footer class="disclaimer">
+    Contam só as encomendas concluídas, na data de conclusão, como no relatório do Histórico. Valores sem IVA.
+  </footer>
+
+</div>
+
+<script src="shared.js"></script>
+<script>
+(function(){
+  "use strict";
+  const { fmtEUR, fmtNum, escapeHtml, searchKey, loadOrders, loadTubeProfiles, loadRemoteConfig,
+    remoteLoadOrders, registerServiceWorker, isBilled, billedAt, orderWeight, orderCutTime, orderSetupTime, orderDesignTime } = window.LC;
+
+  const $ = id => document.getElementById(id);
+  const state = { orders: [], tubeProfiles: [], remote: { configured:false }, period: '12m' };
+  const MN = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const eur0 = v => '€' + Math.round(v).toLocaleString('pt-PT');
+  const hours = min => fmtNum(min/60, 1) + ' h';
+  const kpi = (l, v, d) => '<div class="st-kpi"><p class="l">' + l + '</p><p class="v">' + v + '</p><p class="d">' + d + '</p></div>';
+  const DAY = 86400000;
+
+  function updateConnBadge(){
+    const badge = $('connBadge');
+    badge.textContent = state.remote.configured ? '● servidor central' : '● só este aparelho';
+    badge.className = 'conn-badge ' + (state.remote.configured ? 'conn-online' : 'conn-local');
+  }
+
+  // Período escolhido: [início, fim[ e os 12 meses do gráfico (e o período anterior, para comparar).
+  function periodRange(p){
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    let from, to, first;
+    if(p === 'ano'){ from = new Date(y,0,1); to = new Date(y+1,0,1); first = new Date(y,0,1); }
+    else if(p === 'anterior'){ from = new Date(y-1,0,1); to = new Date(y,0,1); first = new Date(y-1,0,1); }
+    else { from = new Date(y,m-11,1); to = new Date(y,m+1,1); first = from; }
+    const months = Array.from({length:12}, (_, i)=> new Date(first.getFullYear(), first.getMonth()+i, 1));
+    // Período anterior com a mesma duração: um ano antes (no "Este ano", até ao mesmo dia).
+    const end = p === 'ano' ? now : to;
+    const prevFrom = new Date(from.getFullYear()-1, from.getMonth(), 1);
+    const prevTo = new Date(end.getFullYear()-1, end.getMonth(), end.getDate() + (p === 'ano' ? 1 : 0));
+    return { from, to, months, prevFrom, prevTo };
+  }
+  const monthKey = d => d.getFullYear() * 12 + d.getMonth();
+  const inRange = (t, a, b) => t >= a.getTime() && t < b.getTime();
+
+  function render(){
+    const R = periodRange(state.period);
+    const billed = state.orders.filter(isBilled).map(o=>({ o, t: new Date(billedAt(o)).getTime() })).filter(x=>isFinite(x.t));
+    const cur = billed.filter(x=>inRange(x.t, R.from, R.to)).map(x=>x.o);
+    const prev = billed.filter(x=>inRange(x.t, R.prevFrom, R.prevTo)).map(x=>x.o);
+    const total = list => list.reduce((s,o)=> s + ((o.costSnapshot && o.costSnapshot.totalCost) || 0), 0);
+    const tot = total(cur), totPrev = total(prev);
+
+    /* ---- Faturação e margem ---- */
+    const withMargin = cur.filter(o=>o.costSnapshot && isFinite(o.costSnapshot.realCost) && isFinite(o.costSnapshot.marginValue));
+    const marginVal = withMargin.reduce((s,o)=>s + o.costSnapshot.marginValue, 0);
+    const marginCost = withMargin.reduce((s,o)=>s + o.costSnapshot.realCost, 0);
+    const ch = totPrev > 0 ? (tot/totPrev - 1) * 100 : null;
+    const monthsWith = new Set(cur.map(o=>monthKey(new Date(billedAt(o))))).size || 1;
+    $('billKpis').innerHTML = cur.length ? [
+      kpi('Faturado', eur0(tot), ch == null ? 'sem dados do período anterior' : '<span class="' + (ch >= 0 ? 'st-up' : 'st-down') + '">' + (ch >= 0 ? '+' : '−') + fmtNum(Math.abs(ch), 1) + '%</span> vs o mesmo período do ano anterior'),
+      kpi('Encomendas concluídas', cur.length, fmtNum(cur.length/monthsWith, 0) + ' por mês, em média'),
+      kpi('Valor médio por encomenda', fmtEUR(tot/cur.length), 'sem IVA'),
+      kpi('Margem', eur0(marginVal), marginCost > 0 ? fmtNum(marginVal/marginCost*100, 1) + '% sobre o custo' : '—'),
+    ].join('') : '<p class="st-empty">Ainda não há encomendas concluídas neste período.</p>';
+
+    const byMonth = (list, offsetYears) => {
+      const m = new Map();
+      list.forEach(o=>{ const d = new Date(billedAt(o)); const k = monthKey(d) + offsetYears*12; m.set(k, (m.get(k)||0) + ((o.costSnapshot && o.costSnapshot.totalCost) || 0)); });
+      return m;
+    };
+    const curM = byMonth(cur, 0);
+    const prevM = byMonth(billed.map(x=>x.o), 1); // cada encomenda contada no mês equivalente do ano seguinte
+    const marginM = new Map();
+    withMargin.forEach(o=>{ const k = monthKey(new Date(billedAt(o))); const g = marginM.get(k) || {v:0,c:0}; g.v += o.costSnapshot.marginValue; g.c += o.costSnapshot.realCost; marginM.set(k, g); });
+    const vals = R.months.map(d=>({ d, v: curM.get(monthKey(d)) || 0, p: prevM.get(monthKey(d)) || 0, mg: marginM.get(monthKey(d)) }));
+    const max = Math.max(1, ...vals.map(x=>Math.max(x.v, x.p)));
+    $('billChart').innerHTML = vals.map(x=>{
+      const label = MN[x.d.getMonth()] + ' ' + x.d.getFullYear();
+      return '<div class="st-col" tabindex="0" aria-label="' + label + ': ' + eur0(x.v) + '">' +
+        '<div class="st-bar prev" style="height:' + (x.p/max*100) + '%"></div><div class="st-bar cur" style="height:' + (x.v/max*100) + '%"></div>' +
+        '<div class="st-tip"><b>' + label + '</b> · ' + eur0(x.v) + '<br><span style="color:var(--text-dim)">ano anterior ' + eur0(x.p) +
+        (x.mg && x.mg.c > 0 ? ' · margem ' + fmtNum(x.mg.v/x.mg.c*100, 1) + '%' : '') + '</span></div></div>';
+    }).join('');
+    $('billMonths').innerHTML = vals.map(x=>'<span>' + MN[x.d.getMonth()] + '</span>').join('');
+
+    /* ---- Clientes ---- */
+    const firstOrder = new Map(), lastOrder = new Map();
+    state.orders.filter(o=>o.orderState !== 'cancelled').forEach(o=>{
+      const k = searchKey((o.client||'').trim()); if(!k) return;
+      const t = new Date(o.createdAt).getTime(); if(!isFinite(t)) return;
+      if(!firstOrder.has(k) || t < firstOrder.get(k)) firstOrder.set(k, t);
+      if(!lastOrder.has(k) || t > lastOrder.get(k)) lastOrder.set(k, t);
+    });
+    const cli = new Map();
+    cur.forEach(o=>{
+      const k = searchKey((o.client||'').trim()) || '—';
+      const g = cli.get(k) || { names: new Map(), n:0, v:0, key:k };
+      const raw = (o.client||'').trim() || 'Sem cliente';
+      g.names.set(raw, (g.names.get(raw)||0) + 1);
+      g.n++; g.v += (o.costSnapshot && o.costSnapshot.totalCost) || 0;
+      cli.set(k, g);
+    });
+    // "Silva" e "SILVA" são o mesmo cliente — mostra-se a grafia mais usada.
+    cli.forEach(g=>{ g.name = Array.from(g.names).sort((a,b)=>b[1]-a[1])[0][0]; });
+    const clients = Array.from(cli.values()).sort((a,b)=>b.v - a.v);
+    const isNew = c => firstOrder.has(c.key) && inRange(firstOrder.get(c.key), R.from, R.to);
+    const top3 = clients.slice(0,3).reduce((s,c)=>s+c.v, 0);
+    $('cliSub').textContent = clients.length ? clients.length + (clients.length===1 ? ' cliente' : ' clientes') + ' com encomendas' : '';
+    $('cliKpis').innerHTML = clients.length ? [
+      kpi('Clientes ativos', clients.length, 'com pelo menos 1 encomenda concluída'),
+      kpi('Clientes novos', clients.filter(isNew).length, 'primeira encomenda neste período'),
+      kpi('Peso dos 3 maiores', tot > 0 ? fmtNum(top3/tot*100, 0) + '%' : '—', 'da faturação'),
+    ].join('') : '';
+    const now = Date.now(), vMax = clients.length ? clients[0].v : 1;
+    $('cliRows').innerHTML = clients.length ? clients.slice(0,8).map(c=>{
+      const last = lastOrder.get(c.key);
+      const days = last ? Math.floor((now - last)/DAY) : null;
+      return '<tr><td>' + escapeHtml(c.name) + (isNew(c) ? '<span class="st-tag">novo</span>' : '') + '</td>' +
+        '<td class="num">' + c.n + '</td>' +
+        '<td class="num" style="font-family:\'JetBrains Mono\',monospace;">' + eur0(c.v) + '<span class="st-share" aria-hidden="true"><b style="width:' + (c.v/vMax*100) + '%"></b></span></td>' +
+        '<td class="num st-hide-sm">' + (days == null ? '—' : days === 0 ? 'hoje' : 'há ' + days + (days===1 ? ' dia' : ' dias')) + '</td></tr>';
+    }).join('') : '<tr><td colspan="4" class="st-empty">Sem encomendas concluídas neste período.</td></tr>';
+
+    /* ---- Material ---- */
+    const mats = new Map(); let noWeight = 0, anyApprox = false;
+    cur.forEach(o=>{
+      const w = orderWeight(o, state.tubeProfiles);
+      if(!w){ noWeight++; return; }
+      const ms = o.materialSnapshot || {};
+      const name = (ms.name || '—') + (o.pieceType === 'tube' || ms.thickness == null ? '' : ' ' + String(ms.thickness).replace('.', ',') + ' mm');
+      const g = mats.get(name) || { name, kg:0, metres:null, approx:false };
+      g.kg += w.kg; g.approx = g.approx || w.approx; anyApprox = anyApprox || w.approx;
+      if(w.metres != null) g.metres = (g.metres || 0) + w.metres;
+      mats.set(name, g);
+    });
+    const matList = Array.from(mats.values()).sort((a,b)=>b.kg - a.kg);
+    const kgTot = matList.reduce((s,m)=>s+m.kg, 0), kgMax = matList.length ? matList[0].kg : 1;
+    $('matSub').textContent = matList.length ? (anyApprox ? '≈ ' : '') + fmtNum(kgTot, 0) + ' kg no período' : '';
+    $('matBars').innerHTML = matList.length ? matList.map(m=>'<div class="st-hrow"><span class="name" title="' + escapeHtml(m.name) + '">' + escapeHtml(m.name) + '</span>' +
+      '<span class="st-track"><span class="st-fill" style="width:' + (m.kg/kgMax*100) + '%"></span></span>' +
+      '<span class="val">' + (m.approx ? '≈ ' : '') + fmtNum(m.kg, m.kg < 100 ? 1 : 0) + ' kg' + (m.metres != null ? ' <small>· ' + fmtNum(m.metres, 1) + ' m</small>' : '') + '</span></div>').join('')
+      : '<p class="st-empty">Sem material registado neste período.</p>';
+    $('matNote').textContent = 'Chapa: peso da chapa ocupada (como no orçamento). Tubo: metros cortados e peso estimado pela secção do perfil (≈).' +
+      (noWeight ? ' ' + noWeight + (noWeight===1 ? ' encomenda ficou' : ' encomendas ficaram') + ' de fora por não terem o peso gravado (antigas, ou tubo sem espessura na tabela).' : '');
+
+    /* ---- Tempo de máquina ---- */
+    const hm = new Map(R.months.map(d=>[monthKey(d), { d, cut:0, setup:0, design:0 }]));
+    let cutT = 0, setupT = 0, designT = 0, estCount = 0, noCut = 0;
+    cur.forEach(o=>{
+      const g = hm.get(monthKey(new Date(billedAt(o))));
+      const c = orderCutTime(o), s = orderSetupTime(o), d = orderDesignTime(o);
+      if(c){ cutT += c.min; if(!c.real) estCount++; if(g) g.cut += c.min; } else noCut++;
+      if(s){ setupT += s; if(g) g.setup += s; }
+      if(d){ designT += d; if(g) g.design += d; }
+    });
+    const machH = (cutT + setupT)/60;
+    $('macKpis').innerHTML = cur.length ? [
+      kpi('Horas de corte', hours(cutT), estCount ? 'inclui ' + estCount + ' com o tempo estimado' : 'tempo real registado'),
+      kpi('Horas de setup', hours(setupT), 'já com o setup de grupo'),
+      kpi('Horas de desenho', hours(designT), 'desenho de raiz e conversões'),
+      kpi('Faturado por hora de máquina', machH > 0 ? fmtEUR(tot/machH) : '—', 'faturado ÷ (corte + setup)'),
+    ].join('') : '';
+    const rows = Array.from(hm.values());
+    const hMax = Math.max(1, ...rows.map(r=>r.cut + r.setup + r.design));
+    $('hoursBars').innerHTML = rows.map(r=>{
+      const t = r.cut + r.setup + r.design;
+      const seg = (v, cls) => t > 0 ? '<span class="' + cls + '" style="width:' + (v/t*100) + '%"></span>' : '';
+      return '<div class="st-hrow"><span class="name">' + MN[r.d.getMonth()] + ' ' + String(r.d.getFullYear()).slice(2) + '</span>' +
+        '<span class="st-track"><span class="st-stack" style="width:' + (t/hMax*100) + '%">' + seg(r.cut,'st-c1') + seg(r.setup,'st-c2') + seg(r.design,'st-c3') + '</span></span>' +
+        '<span class="val">' + (t > 0 ? hours(t) + ' <small>(' + [r.cut, r.setup, r.design].map(v=>fmtNum(v/60, 1)).join(' + ') + ')</small>' : '<small>—</small>') + '</span></div>';
+    }).join('');
+    $('macNote').textContent = 'Corte: o tempo real; sem tempo real, o estimado. Setup e desenho: os gravados em cada encomenda.' +
+      (noCut ? ' ' + noCut + (noCut===1 ? ' encomenda sem' : ' encomendas sem') + ' tempo de corte (ex.: tubos fechados sem tempo).' : '');
+  }
+
+  document.querySelector('.st-period').addEventListener('click', e=>{
+    const b = e.target.closest('button[data-p]'); if(!b) return;
+    state.period = b.dataset.p;
+    document.querySelectorAll('.st-period button').forEach(x=>x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    render();
+  });
+
+  async function init(){
+    state.remote = await loadRemoteConfig();
+    updateConnBadge();
+    try{ state.tubeProfiles = await loadTubeProfiles(); }catch(e){}
+    try{
+      state.orders = state.remote.configured ? await remoteLoadOrders(state.remote, {light:true}) : await loadOrders();
+    }catch(err){
+      $('billKpis').innerHTML = '<p class="st-empty">Não foi possível carregar as encomendas: ' + escapeHtml(err.message) + '</p>';
+      return;
+    }
+    render();
+  }
+  init();
+  registerServiceWorker();
+})();
+</script>
+</body>
+</html>

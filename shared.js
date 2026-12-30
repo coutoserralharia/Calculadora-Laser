@@ -1919,6 +1919,56 @@
       .sort((a,b)=>b.count-a.count);
   };
 
+  // Peso de material de uma encomenda (kg), para o resumo. Chapa: o peso gravado no orçamento
+  // (chapa ocupada + margem, ou área líquida, conforme as Definições). Tubo: não é gravado —
+  // estima-se pela secção do perfil × metros cortados (approx:true). null = não dá para saber.
+  const TUBE_DENSITY = { preto:7.85, galvanizado:7.85, inox:7.93, aluminio:2.70, 'alumínio':2.70 }; // g/cm³
+  function tubeKgPerM(o, profiles){
+    const t = o.tubeInputs || {}, ms = o.materialSnapshot || {};
+    const p = t.custom || profiles.find(x=>x.id === (t.profileId || o.materialId)) || null;
+    if(!p || !(p.t > 0) || !(p.w > 0)) return null;
+    const w = p.w, h = p.h || p.w, e = p.t;
+    const shape = ms.shape || t.shape || p.shape;
+    let areaMm2;
+    if(shape === 'redondo') areaMm2 = Math.PI/4 * (w*w - Math.max(0, w-2*e)**2);
+    else if(shape === 'cantoneira') areaMm2 = e * (w + h - e);
+    else if(shape === 'perfilu') areaMm2 = e * (w + 2*h - 2*e);
+    else areaMm2 = w*h - Math.max(0, w-2*e) * Math.max(0, h-2*e); // quadrado / retangular
+    const dens = TUBE_DENSITY[ms.material || t.material || p.material] || 7.85;
+    return areaMm2 * dens / 1000; // mm² × g/cm³ → kg/m
+  }
+  LC.orderWeight = function(o, profiles){
+    const cs = o.costSnapshot || {};
+    if(o.pieceType === 'tube'){
+      const kgm = tubeKgPerM(o, profiles);
+      const t = o.tubeInputs || {};
+      const metres = isFinite(cs.lengthTotalM) ? cs.lengthTotalM : (t.lengthMm ? t.lengthMm * (o.quantity||1) / 1000 : null);
+      return (kgm != null && metres != null) ? { kg: kgm * metres, approx:true, metres } : null;
+    }
+    if(isFinite(cs.weightTotal) && cs.weightTotal > 0) return { kg: cs.weightTotal, approx:false };
+    if(isFinite(cs.weightPerPiece) && cs.weightPerPiece > 0) return { kg: cs.weightPerPiece * (o.quantity||1), approx:false };
+    return null;
+  };
+  // Tempo de corte de uma encomenda: o real, se já foi registado; senão o estimado (chapa).
+  // { min, real } ou null (tubo sem tempo real, ou sem dados).
+  LC.orderCutTime = function(o){
+    const cs = o.costSnapshot || {};
+    if(cs.isFinal && isFinite(cs.cuttingTimeMin)) return { min: cs.cuttingTimeMin, real:true };
+    if(o.pieceType === 'tube') return null;
+    const est = isFinite(cs.estimadoCuttingTimeMin) && cs.estimadoCuttingTimeMin > 0 ? cs.estimadoCuttingTimeMin : cs.cuttingTimeMin;
+    return isFinite(est) && est > 0 ? { min: est, real:false } : null;
+  };
+  // Setup e desenho gravados na encomenda (o setup já com as correções do grupo/fecho). null = 0/sem dados.
+  LC.orderSetupTime = function(o){
+    const si = (o.costSnapshot || {}).setupInputs;
+    return si && isFinite(si.setupTimeMin) && si.setupTimeMin > 0 ? si.setupTimeMin : null;
+  };
+  LC.orderDesignTime = function(o){
+    const si = (o.costSnapshot || {}).setupInputs;
+    // "Desenho do cliente" não conta (o campo pode ter ficado com minutos escritos, mas não são cobrados).
+    return si && si.drawingType !== 'client_direct' && isFinite(si.designTimeMin) && si.designTimeMin > 0 ? si.designTimeMin : null;
+  };
+
   /* ---------------------------------------------------------------- */
   /* RESUMO DO DIA — encomendas criadas/concluídas hoje e o que está    */
   /* em produção neste momento. "Concluída hoje" usa costSnapshot.      */
